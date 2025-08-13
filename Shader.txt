@@ -1,0 +1,118 @@
+// ShaderToy GLSL code
+// 「おいしいごはんが食べられますように」着想
+// テーマ：表面的な明るさ・同調圧力・内なる違和感・問いの探求
+// Inspired by 高瀬隼子
+
+// ノイズ関数
+float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    
+    return mix(mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+    vec2 uv = fragCoord / iResolution.xy;
+    vec2 centeredUV = uv * 2.0 - 1.0;
+    centeredUV.x *= iResolution.x / iResolution.y;
+    
+    float time = iTime * 1.5;
+    
+    // 「みんなで美味しいと言わないといけない雰囲気」- 表面的な暖かい色調
+    vec3 surfaceColor = mix(
+        vec3(1.0, 0.8, 0.6),  // 暖かいオレンジ
+        vec3(0.9, 0.7, 0.5),  // やさしい茶色
+        smoothstep(-0.3, 0.8, sin(uv.y * 3.14159 + time))
+    );
+    
+    // 同調する波紋 - みんなが合わせる感じ
+    float conformityWaves = 0.0;
+    for(int i = 0; i < 5; i++) {
+        float fi = float(i);
+        float radius = 0.3 + fi * 0.15;
+        float wave = sin(length(centeredUV) * 8.0 - time * 2.0 + fi) * 0.1;
+        conformityWaves += wave * exp(-fi * 0.5);
+    }
+    surfaceColor += conformityWaves * vec3(0.2, 0.1, 0.0);
+    
+    // 内面のモヤモヤ - 違和感のノイズ
+    float discomfort = noise(uv * 8.0 + time * 0.3) * 0.5 + 
+                      noise(uv * 16.0 - time * 0.2) * 0.25;
+    
+    // 暗いところから湧き起こるモヤモヤ - 時間的経過エフェクト
+    float darkSpots = 0.0;
+    for(int i = 0; i < 3; i++) {
+        float fi = float(i);
+        vec2 spotCenter = vec2(
+            sin(time * 0.3 + fi * 2.1) * 0.6,
+            cos(time * 0.4 + fi * 1.7) * 0.5
+        );
+        float spotDistance = length(centeredUV - spotCenter);
+        
+        // 暗いスポットの基本形状
+        float spotBase = smoothstep(0.4, 0.1, spotDistance);
+        
+        // 時間経過で湧き起こるモヤモヤ
+        float emergence = sin(time * 0.8 + fi * 1.5 + spotDistance * 5.0) * 0.5 + 0.5;
+        emergence *= sin(time * 0.6 + fi * 2.0) * 0.5 + 0.5;
+        
+        // ノイズでモヤモヤを不規則にする
+        float noisePattern = noise(uv * 12.0 + vec2(time * 0.4, time * 0.3) + fi);
+        emergence *= (0.7 + 0.3 * noisePattern);
+        
+        darkSpots += spotBase * emergence * (0.8 + fi * 0.1);
+    }
+    
+    // 全体的な暗い部分からの湧き上がり
+    float globalEmergence = smoothstep(0.3, 0.8, sin(time * 0.2)) * 
+                           noise(uv * 6.0 + time * 0.1) * 0.3;
+    
+    // 深層の違和感 - ゆっくりと蠢く暗い影
+    float deepUnease = sin(uv.x * 4.0 + time * 0.7) * 
+                      sin(uv.y * 6.0 + time * 0.5) * 0.3;
+    
+    // 「問い」の探求 - 画面を歪める不安定さ
+    vec2 questionDistort = vec2(
+        sin(uv.y * 10.0 + time) * 0.02,
+        cos(uv.x * 12.0 + time * 0.8) * 0.015
+    );
+    vec2 distortedUV = uv + questionDistort;
+    
+    // 違和感の濃淡 - 中心から放射状に広がる不安定感
+    float radialDiscomfort = 1.0 - smoothstep(0.1, 0.8, length(centeredUV));
+    radialDiscomfort *= sin(time * 0.6) * 0.5 + 0.5;
+    
+    // 最終的な色の合成
+    vec3 finalColor = surfaceColor;
+    
+    // 違和感を暗いトーンで重ねる
+    finalColor *= (1.0 - discomfort * 0.4);
+    finalColor += deepUnease * vec3(0.1, 0.05, 0.0);
+    
+    // 暗い部分から湧き起こるモヤモヤを適用
+    finalColor *= (1.0 - darkSpots * 0.6);
+    finalColor += darkSpots * vec3(0.05, 0.02, 0.01); // 暗いモヤモヤの色味
+    finalColor *= (1.0 - globalEmergence * 0.4);
+    
+    // 問いの不安定さを色の揺らぎで表現
+    finalColor += vec3(questionDistort.x, questionDistort.y, -questionDistort.x) * 2.0;
+    
+    // 放射状の違和感
+    finalColor *= (1.0 - radialDiscomfort * 0.3);
+    
+    // 時々現れる強い違和感の瞬間
+    float suddenDiscomfort = smoothstep(0.9, 1.0, sin(time * 0.4)) * 0.2;
+    finalColor *= (1.0 - suddenDiscomfort);
+    
+    // ビネット効果で内面性を表現
+    float vignette = smoothstep(0.0, 0.7, 1.0 - length(centeredUV * 0.8));
+    finalColor *= mix(0.5, 1.0, vignette);
+    
+    fragColor = vec4(finalColor, 1.0);
+}
